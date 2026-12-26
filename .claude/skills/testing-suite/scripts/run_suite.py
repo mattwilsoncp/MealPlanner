@@ -8,6 +8,7 @@ Writes to test-reports/:
 
     index.html               summary: breakdown by type, coverage, failures
     types/<type>.html        pytest-html report of one type
+    steps/index.html         steps and screenshots of every browser test
     coverage/index.html      line-by-line coverage of all types together
 
 Exits 0 when every test passed, 1 when any test failed or a type did not run.
@@ -34,6 +35,7 @@ from tests.suite_types import TEST_TYPES  # noqa: E402
 
 OUT = ROOT / "test-reports"
 WORK = OUT / "data"
+STEPS = OUT / "steps"
 NO_TESTS_COLLECTED = 5
 OUTCOMES = ["passed", "failed", "xfailed", "skipped"]
 
@@ -59,7 +61,7 @@ def run_type(test_type):
         "-m", "pytest", "-m", marker,
         f"--junitxml={junit}",
         f"--html={OUT / 'types' / f'{marker}.html'}", "--self-contained-html",
-        env={"SUITE_REPORT_TITLE": f"{test_type.title} tests"},
+        env={"SUITE_REPORT_TITLE": f"{test_type.title} tests", "SUITE_STEPS_DIR": str(STEPS)},
     )  # fmt: skip
     (WORK / f"{marker}.log").write_text(process.stdout + process.stderr)
     result = {
@@ -161,8 +163,13 @@ tfoot td { border-top:1px solid var(--strong); font-weight:600 }
 .bad { font-weight:700 } .meter { width:88px; margin-top:8px; height:8px; border-radius:4px; background:var(--raised); overflow:hidden }
 .meter i { display:block; height:100%; background:var(--ink) }
 code,pre { font:13px/1.5 var(--mono); overflow-wrap:anywhere } pre { white-space:pre-wrap; margin:0 }
-.btn { display:inline-block; margin-top:16px; padding:10px 18px; border:1px solid var(--ink); border-radius:4px; background:var(--ink); color:#fff; text-decoration:none }
+.btn { display:inline-block; margin:16px 8px 0 0; padding:10px 18px; border:1px solid var(--ink); border-radius:4px; background:var(--ink); color:#fff; text-decoration:none }
 .btn:hover { background:var(--card); color:var(--ink) }
+.toc { columns:2 340px; margin:24px 0 0; padding:0; list-style:none } .toc li { margin-bottom:8px; break-inside:avoid }
+.steps { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:24px 16px; margin:16px 0 0; padding:0; list-style:none }
+.steps li { min-width:0 } .steps p { margin:0 0 8px; overflow-wrap:anywhere } .steps b { font:500 13px var(--mono); margin-right:6px }
+.steps img, .blank { display:block; width:100%; border:1px solid var(--line); border-radius:4px; background:var(--card) }
+.steps a:hover img { border-color:var(--ink) } .blank { display:grid; aspect-ratio:8/5; place-items:center; padding:16px; text-align:center; color:var(--muted); font-size:14px }
 """
 
 esc = html.escape
@@ -277,6 +284,57 @@ def list_section(title, note, results, outcome):
     return f'<h2>{title}</h2><p class="note">{note}</p>' + table(["Type", "Test", "Reason"], rows)
 
 
+def read_steps():
+    """The recorded browser tests, in the order they ran."""
+    return [
+        {**json.loads(path.read_text(encoding="utf-8")), "slug": path.parent.name}
+        for path in sorted(STEPS.glob("*/steps.json"))
+    ]
+
+
+def build_steps_page(recorded, started):
+    """One section per browser test: its steps in order, each with its screenshot."""
+    icons = {"passed": "✓ Passed", "failed": "✕ Failed", "known bug": "✕ Known bug", "skipped": "– Skipped"}
+    links, sections = [], []
+    for test in recorded:
+        name = test["test"].split("::")[-1]
+        base, _, parameter = name.removeprefix("test_").partition("[")
+        title = base.replace("_", " ").capitalize() + (f": {parameter.rstrip(']')}" if parameter else "")
+        kind = "state" if test["outcome"] == "passed" else "state bad"
+        result = f'<span class="{kind}">{icons[test["outcome"]]}</span>'
+        links.append(f'<li>{result} <a href="#{test["slug"]}">{esc(title)}</a></li>')
+        steps = []
+        for number, step in enumerate(test["steps"], 1):
+            if step["image"]:
+                source = esc(f"{test['slug']}/{step['image']}")
+                picture = (
+                    f'<a href="{source}"><img src="{source}" loading="lazy" '
+                    f'alt="Screenshot of step {number}: {esc(step["text"])}"></a>'
+                )
+            else:
+                picture = f'<div class="blank">{esc(step["problem"] or "No screenshot.")}</div>'
+            path = f'<div class="d">{esc(step["path"])}</div>' if step["path"] else ""
+            steps.append(f'<li><p><b>{number}</b>{esc(step["text"])}{path}</p>{picture}</li>')
+        doc = f'<p class="note">{esc(" ".join(test["doc"].split()))}</p>' if test["doc"] else ""
+        message = f'<pre>{esc(test["message"].strip()[:600])}</pre>' if test["message"] else ""
+        sections.append(
+            f'<section id="{test["slug"]}"><h2>{esc(title)}</h2>'
+            f'<p class="note">{result} · <code>{esc(test["test"])}</code></p>{doc}{message}'
+            f'<ol class="steps">{"".join(steps)}</ol></section>'
+        )
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browser test steps</title><style>{STYLE}</style></head><body><main>
+<p><a href="../index.html">&larr; Back to the suite summary</a></p>
+<h1>What each browser test did.</h1>
+<p class="sub">{started:%B} {started.day}, {started:%Y at %H:%M}. The outlined element is the one the test is about to click, or has just filled in. Select a screenshot to enlarge it.</p>
+<ul class="toc">{''.join(links)}</ul>
+{''.join(sections)}
+</main></body></html>
+"""
+    (STEPS / "index.html").write_text(page, encoding="utf-8")
+
+
 def build_index(results, coverage, apps, started):
     tests = [test for result in results for test in result["tests"]]
     totals = Counter(test["outcome"] for test in tests)
@@ -304,14 +362,16 @@ def build_index(results, coverage, apps, started):
         f'<h2>{esc(r["type"].title)} tests did not run</h2><div class="panel" style="padding:16px"><pre>{esc(r["problem"])}</pre></div>'
         for r in broken
     )
-    coverage_link = '<a class="btn" href="coverage/index.html">Open line-by-line coverage</a>' if coverage else ""
+    links = '<a class="btn" href="coverage/index.html">Open line-by-line coverage</a>' if coverage else ""
+    if (STEPS / "index.html").exists():
+        links += '<a class="btn" href="steps/index.html">Open browser steps and screenshots</a>'
     page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MealPlanner test report</title><style>{STYLE}</style></head><body><main>
 <h1>{headline}</h1>
 <p class="sub">MealPlanner test report, {started:%B} {started.day}, {started:%Y at %H:%M}.{esc(partial)}</p>
 <div class="tiles">{''.join(f'<div class="tile"><span>{label}</span><b>{value}</b></div>' for label, value in tiles)}</div>
-{coverage_link}
+{links}
 {problems}
 {type_section(results, totals, tests)}
 {list_section("Failed tests", "The first lines of each failure. The full traceback is in the report of its type.", results, "failed")}
@@ -357,7 +417,7 @@ def main():
     jobs = 1 if os.environ.get("TEST_DATABASE_URL") else max(1, args.jobs)
 
     # Start clean, so a report left from an earlier run is never taken for a new one.
-    for folder in (OUT / "types", OUT / "coverage", WORK):
+    for folder in (OUT / "types", OUT / "coverage", STEPS, WORK):
         shutil.rmtree(folder, ignore_errors=True)
     (OUT / "index.html").unlink(missing_ok=True)
     (OUT / "types").mkdir(parents=True)
@@ -369,6 +429,8 @@ def main():
     for result in results:
         result["counts"] = Counter(test["outcome"] for test in result["tests"])
     coverage, apps = combine_coverage(results)
+    if recorded := read_steps():
+        build_steps_page(recorded, started)
     totals = build_index(results, coverage, apps, started)
     print_summary(results, totals, coverage)
     return 1 if totals["failed"] or not totals or any(r["problem"] for r in results) else 0
