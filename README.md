@@ -160,7 +160,7 @@ python telegram_youtube_recipe_importer.py
 | `YOUTUBE_API_KEY` | No | Enables YouTube Data API metadata lookup |
 | `OPENROUTER_API_KEY` | No | Per-household override available at `/tools/ai-models/` |
 | `USDA_FDC_API_KEY` | No | Defaults to public `DEMO_KEY`; per-household override available |
-| `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Production | SMTP creds for password reset emails; dev falls back to a `logs/` writer |
+| `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Production | Needed to send password reset emails. Set `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`; otherwise emails are only printed to the server console. With `DEBUG=True` they are written to `logs/`. Without email, reset a password with `python manage.py changepassword <username>` |
 
 ## Apps
 

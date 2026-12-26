@@ -1,0 +1,29 @@
+[run]
+source = .
+omit =
+    */migrations/*
+    */tests/*
+    */tests.py
+    */tests_*.py
+    tests/*
+    conftest.py
+    manage.py
+    seed_data.py
+    test-import.py
+    test_delete_endpoint.py
+    telegram_youtube_recipe_importer.py
+    youtube_importer.py
+    scripts/*
+    meal_planner/settings*.py
+    meal_planner/asgi.py
+    meal_planner/wsgi.py
+    .venv/*
+    venv/*
+    .claude/*
+    .opencode/*
+    .config/*
+
+[report]
+exclude_also =
+    if TYPE_CHECKING:
+    raise NotImplementedError

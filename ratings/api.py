@@ -42,7 +42,7 @@ def rating_create_api(request, recipe_pk):
         score = data.get("score")
         notes = data.get("notes", "")
 
-        if score is None or not (1 <= score <= 5):
+        if type(score) is not int or not (1 <= score <= 5):
             return JsonResponse({"error": "Score must be between 1 and 5"}, status=400)
 
         # Check if rating already exists (upsert)

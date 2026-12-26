@@ -2,6 +2,7 @@ import calendar
 import json
 from datetime import date, datetime, timedelta
 
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import IntegrityError
 from django.db.models import Q
@@ -119,6 +120,7 @@ def week_navigate(request):
     return redirect(reverse("meal_planner:planner_week", args=[year, week_num]))
 
 
+@login_required
 def json_week_meals(request):
     """Return meals for a date range as JSON."""
     # Get date range from query params
@@ -538,6 +540,7 @@ class RecipeDetailView(LoginRequiredMixin, DetailView):
         return JsonResponse(data)
 
 
+@login_required
 def json_side_dishes(request, meal_id):
     """Return side dishes for a meal as JSON."""
     meal = get_object_or_404(MealPlan, pk=meal_id, household=request.user.household)
@@ -817,6 +820,7 @@ class CookingReconciliationView(LoginRequiredMixin, DetailView):
         return context
 
 
+@login_required
 def json_reconciliation_data(request, meal_id):
     """Return ingredients and inventory for a meal as JSON."""
     meal = get_object_or_404(MealPlan, pk=meal_id, household=request.user.household)

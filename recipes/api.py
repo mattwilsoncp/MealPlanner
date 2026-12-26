@@ -20,12 +20,8 @@ def recipe_list_api(request):
 
     data = []
     for recipe in recipes:
-        ratings = recipe.rating_set.all()
-        avg_rating = (
-            round(sum(r.values_list("score", flat=True)) / ratings.count(), 1)
-            if ratings.exists()
-            else None
-        )
+        scores = [rating.score for rating in recipe.rating_set.all()]
+        avg_rating = round(sum(scores) / len(scores), 1) if scores else None
 
         tag_list = list(
             RecipeTag.objects.filter(recipe=recipe)

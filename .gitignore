@@ -25,3 +25,6 @@ logs/
 *.bak
 *.rej
 *~
+
+# Test reports
+test-reports/

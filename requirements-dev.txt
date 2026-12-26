@@ -1,0 +1,9 @@
+# Everything needed to run the test suite and build its HTML report.
+-r requirements.txt
+
+pytest>=8.0
+pytest-django>=4.9
+pytest-html>=4.1
+coverage>=7.6
+# Selenium 4.6+ finds or downloads a matching ChromeDriver by itself.
+selenium>=4.25

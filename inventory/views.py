@@ -145,10 +145,6 @@ class InventoryAssignCategoryView(LoginRequiredMixin, View):
 
     http_method_names = ["post"]
 
-    # Live catalogue — InventoryCategory.choices() returns a tuple
-    # list that respects any categories added via the settings page.
-    VALID_CATEGORIES = {value for value, _ in InventoryCategory.choices()}
-
     def post(self, request, *args, **kwargs):
         item_id = request.POST.get("item_id") or kwargs.get("item_id")
         category = (
@@ -156,7 +152,9 @@ class InventoryAssignCategoryView(LoginRequiredMixin, View):
             or self._json_value(request, "category")
         )
 
-        category_values = self.VALID_CATEGORIES
+        # Read per request, so categories added on the settings page work
+        # right away and importing this module needs no database.
+        category_values = {value for value, _ in InventoryCategory.choices()}
         if category not in category_values:
             return self._error(
                 f"'{category}' is not a valid category.", status=400,

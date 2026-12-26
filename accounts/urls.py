@@ -8,11 +8,18 @@ urlpatterns = [
     path("logout/", views.CustomLogoutView.as_view(), name="logout"),
     path("register/", views.RegisterView.as_view(), name="register"),
     path("logged-out/", lambda r: r, name="logged_out"),
-    # Password reset flow (direct — no email)
+    # Password reset flow (link sent by email)
     path(
         "password-reset/",
-        views.DirectPasswordResetView.as_view(),
+        views.CustomPasswordResetView.as_view(),
         name="password_reset",
+    ),
+    path(
+        "password-reset/sent/",
+        auth_views.PasswordResetDoneView.as_view(
+            template_name="registration/password_reset_done.html",
+        ),
+        name="password_reset_done",
     ),
     path(
         "password-reset-confirm/<uidb64>/<token>/",
