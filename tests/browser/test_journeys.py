@@ -45,10 +45,15 @@ def set_date(browser, name, value):
     browser.execute_script(
         "arguments[0].value = arguments[1]", css(browser, f"[name='{name}']"), value.isoformat()
     )
+    browser.recorder.note(f"Set the date to {value.isoformat()}", css(browser, f"[name='{name}']"))
 
 
 def answer_confirm(browser, accept):
     alert = browser.wait.until(EC.alert_is_present())
+    browser.recorder.note(
+        f"Answer “{alert.text}” with {'OK' if accept else 'Cancel'}",
+        no_image="Browser dialogs do not appear in screenshots.",
+    )
     alert.accept() if accept else alert.dismiss()
 
 
