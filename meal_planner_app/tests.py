@@ -3291,9 +3291,9 @@ class AiPlanReviewViewTests(TestCase):
             {"week_start": str(self.week_start)},
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "1 accepted")
-        self.assertContains(response, "1 pending")
-        self.assertContains(response, "1 rejected")
+        self.assertContains(response, "1 Accepted")
+        self.assertContains(response, "1 Pending")
+        self.assertContains(response, "1 Rejected")
 
     def test_empty_plan_shows_info(self):
         """Review page with empty days redirects with info."""

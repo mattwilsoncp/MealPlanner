@@ -18,6 +18,10 @@ REQUEST_TIMEOUT_SECONDS = 5
 _SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 
+class _ServiceUnavailable(Exception):
+    """A barcode service gave no usable answer, so the product may still exist."""
+
+
 def _record(service: str) -> None:
     """Bump today's usage counter for the given service.
 
@@ -41,8 +45,10 @@ def _lookup_open_food_facts(barcode: str) -> dict | None:
         with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS, context=_SSL_CONTEXT) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        if isinstance(exc, HTTPError) and exc.code == 404:
+            return None  # the service answered: it does not know this barcode
         logger.warning("Open Food Facts lookup failed for %s: %s", barcode, exc)
-        return None
+        raise _ServiceUnavailable from exc
 
     if payload.get("status") != 1:
         return None
@@ -87,8 +93,10 @@ def _lookup_upc_itemdb(barcode: str) -> dict | None:
         with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS, context=_SSL_CONTEXT) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        if isinstance(exc, HTTPError) and exc.code == 404:
+            return None  # the service answered: it does not know this barcode
         logger.warning("UPC Item DB lookup failed for %s: %s", barcode, exc)
-        return None
+        raise _ServiceUnavailable from exc
 
     item = (payload.get("items") or [None])[0]
     if not item:
@@ -108,15 +116,29 @@ def _lookup_upc_itemdb(barcode: str) -> dict | None:
 
 
 def lookup_upc(barcode: str) -> dict:
-    """Look up a barcode: Open Food Facts first, UPC Item DB as fallback."""
-    result = _lookup_open_food_facts(barcode)
-    if result:
-        return result
+    """Look up a barcode: Open Food Facts first, UPC Item DB as fallback.
 
-    result = _lookup_upc_itemdb(barcode)
-    if result:
-        return result
+    ``upc_lookup_failed`` means neither service could be reached;
+    ``upc_not_found`` means at least one answered and none knows the barcode.
+    """
+    services = (_lookup_open_food_facts, _lookup_upc_itemdb)
+    unavailable = 0
+    for service in services:
+        try:
+            result = service(barcode)
+        except _ServiceUnavailable:
+            unavailable += 1
+            continue
+        if result:
+            return result
 
+    if unavailable == len(services):
+        return {
+            "ok": False,
+            "error": "upc_lookup_failed",
+            "message": "UPC lookup failed: the barcode services could not be reached. "
+            "Try again, or enter the item by hand.",
+        }
     return {
         "ok": False,
         "error": "upc_not_found",

@@ -1,5 +1,10 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm,
+    PasswordResetForm,
+    UserCreationForm,
+)
+from django.db.models import Q
 
 from .models import CustomUser
 
@@ -20,6 +25,20 @@ class LoginForm(AuthenticationForm):
             user.household = household
             user.save(update_fields=["household"])
         return cleaned_data
+
+
+class EmailOrUsernamePasswordResetForm(PasswordResetForm):
+    """Password reset form that finds the account by email or username."""
+
+    email = forms.CharField(label="Email or username", max_length=254)
+
+    def get_users(self, email):
+        identifier = email.strip()
+        users = CustomUser.objects.filter(
+            Q(email__iexact=identifier) | Q(username__iexact=identifier),
+            is_active=True,
+        )
+        return (user for user in users if user.has_usable_password())
 
 
 class RegistrationForm(UserCreationForm):

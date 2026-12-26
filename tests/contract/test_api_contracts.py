@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 from django.urls import get_resolver, reverse
 
+from inventory.models import InventoryCategory
 from ratings.models import Rating
 
 from .shapes import NoneType, assert_shape
@@ -35,8 +36,6 @@ class Endpoint(NamedTuple):
     data: Callable[[Any], dict] = lambda w: {}
     as_json: bool = False
     status: int = 200
-    # Set for endpoints that crash for anonymous visitors instead of redirecting.
-    anonymous_bug: str = ""
 
 
 def _recipe_pk(w):
@@ -61,8 +60,6 @@ def _shopping_item(w):
 
 # Endpoints addressed by the id of something that belongs to one household.
 OWNED = (_recipe_pk, _recipe_id, _rated_recipe, _meal, _shopping_item)
-
-NO_LOGIN_CHECK = "view has no login check, so request.user.household raises AttributeError (HTTP 500)"
 
 ENDPOINTS = [
     # recipes
@@ -157,14 +154,12 @@ ENDPOINTS = [
                 }
             ]
         },
-        anonymous_bug=NO_LOGIN_CHECK,
     ),
     Endpoint(
         "meal_planner:api_side_dishes",
         "get",
         {"side_dishes": [SIDE_DISH]},
         kwargs=_meal,
-        anonymous_bug=NO_LOGIN_CHECK,
     ),
     Endpoint(
         "meal_planner:api_recipe_select",
@@ -249,7 +244,6 @@ ENDPOINTS = [
         "get",
         {"ingredients": [STOCK], "inventory": [STOCK]},
         kwargs=_meal,
-        anonymous_bug=NO_LOGIN_CHECK,
     ),
     Endpoint(
         "meal_planner:process_cooking",
@@ -333,19 +327,7 @@ def test_success_status_and_shape(client, world, endpoint):
     assert_shape(response.json(), endpoint.shape)
 
 
-@pytest.mark.parametrize(
-    "endpoint",
-    [
-        pytest.param(
-            e,
-            id=e.name,
-            marks=[pytest.mark.xfail(reason=e.anonymous_bug, raises=AttributeError, strict=True)]
-            if e.anonymous_bug
-            else [],
-        )
-        for e in ENDPOINTS
-    ],
-)
+@by_name
 def test_anonymous_is_sent_to_login(client, world, endpoint):
     response = call(client, endpoint, world)
     assert response.status_code == 302
@@ -388,8 +370,8 @@ def test_malformed_json_is_a_400(client, world, name, kwargs):
     assert_shape(response.json(), {"error": str})
 
 
-@pytest.mark.parametrize("score", [0, 6, None])
-def test_rating_out_of_range_is_a_400(client, world, score):
+@pytest.mark.parametrize("score", [0, 6, None, "4", True])
+def test_invalid_rating_is_a_400(client, world, score):
     client.force_login(world.user)
     response = client.post(
         reverse("ratings:rating_create", args=[world.recipe.pk]),
@@ -400,27 +382,23 @@ def test_rating_out_of_range_is_a_400(client, world, score):
     assert_shape(response.json(), {"error": str})
 
 
-@pytest.mark.xfail(
-    raises=TypeError, strict=True, reason="a text score is compared with 1 and 5 before it is checked (HTTP 500)"
-)
-def test_rating_sent_as_text_is_a_400(client, world):
-    client.force_login(world.user)
-    response = client.post(
-        reverse("ratings:rating_create", args=[world.recipe.pk]),
-        json.dumps({"score": "4"}),
-        content_type="application/json",
-    )
-    assert response.status_code == 400
-
-
-@pytest.mark.xfail(
-    raises=NameError, strict=True, reason="recipe_list_api uses an undefined name 'r' once any recipe has a rating (HTTP 500)"
-)
 def test_recipe_list_includes_the_average_rating(client, world):
     Rating.objects.create(recipe=world.recipe, user=world.user, score=4)
+    Rating.objects.create(recipe=world.recipe, user=world.outsider, score=3)
     client.force_login(world.user)
     response = client.get(reverse("recipes:recipe_list_api"))
-    assert response.json()["recipes"][0]["rating"] == 4.0
+    assert response.json()["recipes"][0]["rating"] == 3.5
+
+
+def test_a_category_added_later_can_be_assigned(client, world):
+    client.force_login(world.user)
+    InventoryCategory.add("spices", "Spices")
+    response = client.post(
+        reverse("inventory:inventory_assign_category_api"),
+        {"item_id": world.item.pk, "category": "spices"},
+    )
+    assert response.status_code == 200
+    assert response.json()["category"] == "spices"
 
 
 def test_existing_rating_shape(client, world):

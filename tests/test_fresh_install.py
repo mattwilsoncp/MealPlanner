@@ -9,11 +9,6 @@ from django.conf import settings
 
 
 @pytest.mark.service
-@pytest.mark.xfail(
-    strict=True,
-    reason="InventoryAssignCategoryView.VALID_CATEGORIES queries the database at import time, "
-    "so 'manage.py migrate' fails on an empty database",
-)
 def test_migrate_works_on_an_empty_database(tmp_path):
     result = subprocess.run(
         [sys.executable, "manage.py", "migrate"],

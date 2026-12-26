@@ -1,4 +1,7 @@
+import re
+
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -398,3 +401,46 @@ class CustomUserModelTests(TestCase):
             password="Pass1234!",
         )
         self.assertIsNone(user.household)
+
+
+class PasswordResetViewTests(TestCase):
+    """The reset link reaches the account's owner by email and nobody else."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="resetme", email="resetme@example.com", password="old-pass-123"
+        )
+        self.url = reverse("password_reset")
+
+    def test_link_is_emailed_and_never_shown(self):
+        for identifier in ("resetme@example.com", "RESETME"):
+            with self.subTest(identifier=identifier):
+                mail.outbox.clear()
+                response = self.client.post(self.url, {"email": identifier}, follow=True)
+                self.assertRedirects(response, reverse("password_reset_done"))
+                self.assertNotContains(response, "password-reset-confirm")
+                self.assertEqual([m.to for m in mail.outbox], [["resetme@example.com"]])
+                self.assertIn("/accounts/password-reset-confirm/", mail.outbox[0].body)
+
+    def test_unknown_account_gets_the_same_answer(self):
+        response = self.client.post(self.url, {"email": "nobody"})
+        self.assertRedirects(response, reverse("password_reset_done"))
+        self.assertEqual(mail.outbox, [])
+
+    def test_inactive_account_gets_no_email(self):
+        self.user.is_active = False
+        self.user.save()
+        self.client.post(self.url, {"email": "resetme"})
+        self.assertEqual(mail.outbox, [])
+
+    def test_emailed_link_sets_a_new_password(self):
+        self.client.post(self.url, {"email": "resetme"})
+        link = re.search(r"https?://[^/]+(/\S+)", mail.outbox[0].body).group(1)
+        form_page = self.client.get(link, follow=True)
+        response = self.client.post(
+            form_page.redirect_chain[-1][0],
+            {"new_password1": "brand-new-pass-9", "new_password2": "brand-new-pass-9"},
+        )
+        self.assertRedirects(response, reverse("password_reset_complete"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("brand-new-pass-9"))

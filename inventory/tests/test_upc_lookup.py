@@ -100,7 +100,7 @@ class TestLookupUpc:
 
         assert result["ok"] is False
         assert result["error"] == "upc_not_found"
-        assert "No UPC result found" in result["message"]
+        assert "No product found" in result["message"]
 
     @patch("inventory.services.upc_lookup.urlopen")
     def test_lookup_upc_items_empty_list(self, mock_urlopen):
@@ -113,17 +113,17 @@ class TestLookupUpc:
 
         assert result["ok"] is False
         assert result["error"] == "upc_not_found"
-        assert "No UPC result found" in result["message"]
+        assert "No product found" in result["message"]
 
     # ---- Exception cases ----
 
     @patch("inventory.services.upc_lookup.urlopen")
     def test_lookup_upc_http_error(self, mock_urlopen):
-        """HTTPError returns ok=False with upc_lookup_failed."""
+        """A server error returns ok=False with upc_lookup_failed."""
         mock_urlopen.side_effect = HTTPError(
             url="https://api.upcitemdb.com",
-            code=404,
-            msg="Not Found",
+            code=503,
+            msg="Service Unavailable",
             hdrs={},
             fp=None,
         )
@@ -133,6 +133,24 @@ class TestLookupUpc:
         assert result["ok"] is False
         assert result["error"] == "upc_lookup_failed"
         assert "UPC lookup failed" in result["message"]
+
+    @patch("inventory.services.upc_lookup.urlopen")
+    def test_lookup_upc_http_404_is_not_found(self, mock_urlopen):
+        """404 is an answer (unknown barcode), not a failed lookup."""
+        mock_urlopen.side_effect = HTTPError(
+            url="https://api.upcitemdb.com", code=404, msg="Not Found", hdrs={}, fp=None
+        )
+
+        assert lookup_upc("999")["error"] == "upc_not_found"
+
+    @patch("inventory.services.upc_lookup.urlopen")
+    def test_lookup_upc_one_service_down_uses_the_other(self, mock_urlopen):
+        """If only one service is down, the other one's answer counts."""
+        answer = MagicMock()
+        answer.__enter__.return_value.read.return_value = b'{"items":[]}'
+        mock_urlopen.side_effect = [URLError("Connection refused"), answer]
+
+        assert lookup_upc("999")["error"] == "upc_not_found"
 
     @patch("inventory.services.upc_lookup.urlopen")
     def test_lookup_upc_url_error(self, mock_urlopen):
@@ -174,4 +192,4 @@ class TestLookupUpc:
     def test_constants(self):
         """Verify module-level constants are set correctly."""
         assert UPC_LOOKUP_URL == "https://api.upcitemdb.com/prod/trial/lookup"
-        assert REQUEST_TIMEOUT_SECONDS == 3
+        assert REQUEST_TIMEOUT_SECONDS == 5
