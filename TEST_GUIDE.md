@@ -1,18 +1,29 @@
 # MealPlanner Test Suite
 
-**473 tests · 0 failed · 84.2% line coverage**
-
-Run the suite:
+Run every test and build the linked HTML report (the `testing-suite` skill does
+this, and explains how to add tests):
 
 ```bash
-# From project root
-./.venv/bin/python -m pytest --ds=meal_planner.settings -v
-
-# With coverage
-./.venv/bin/coverage run --source=accounts,household,ingredients,instructions,inventory,meal_planner_app,ratings,recipes,reviews,shopping,tags -m pytest --ds=meal_planner.settings -q
-./.venv/bin/coverage report
-./.venv/bin/coverage html  # generates htmlcov/
+./.venv/bin/pip install -r requirements-dev.txt   # once
+./.venv/bin/python .claude/skills/testing-suite/scripts/run_suite.py
+open test-reports/index.html
 ```
+
+| Type | Run only this type | What it checks |
+|------|--------------------|----------------|
+| Model | `pytest -m model` | Fields, defaults, constraints, cascades |
+| Form | `pytest -m form` | Validation and cleaning |
+| Service | `pytest -m service` | Business logic, external clients with the network mocked |
+| View | `pytest -m view` | Pages and form posts through the test client |
+| Contract | `pytest -m contract` | Status codes and JSON shape of every API endpoint |
+| Selenium browser | `pytest -m selenium` | User journeys in a real Chrome |
+
+Types are defined in `tests/suite_types.py`. Tests use `meal_planner/settings_test.py`
+through `pytest.ini`; leave out the `--ds=meal_planner.settings` shown in older
+commands below, because it brings back slow password hashing and your real `.env`.
+
+**The counts and percentages below are a snapshot from before this report existed.**
+Use the generated report for current numbers.
 
 ---
 
